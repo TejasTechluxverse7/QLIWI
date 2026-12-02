@@ -1,0 +1,52 @@
+{
+  "output_dir": "artifacts\\presentation",
+  "figures": [
+    "artifacts\\presentation\\fig_01_main_comparison.png",
+    "artifacts\\presentation\\fig_01_main_comparison.pdf",
+    "artifacts\\presentation\\fig_01b_hysteresis_sweep.png",
+    "artifacts\\presentation\\fig_01b_hysteresis_sweep.pdf",
+    "artifacts\\presentation\\fig_02_tradeoff_pareto.png",
+    "artifacts\\presentation\\fig_02_tradeoff_pareto.pdf",
+    "artifacts\\presentation\\fig_03_lambda_h_pareto.png",
+    "artifacts\\presentation\\fig_03_lambda_h_pareto.pdf",
+    "artifacts\\presentation\\fig_04_predictor_evaluation.png",
+    "artifacts\\presentation\\fig_04_predictor_evaluation.pdf",
+    "artifacts\\presentation\\fig_05_ablations.png",
+    "artifacts\\presentation\\fig_05_ablations.pdf",
+    "artifacts\\presentation\\fig_06_scalability.png",
+    "artifacts\\presentation\\fig_06_scalability.pdf",
+    "artifacts\\presentation\\fig_07_sensitivity_sweeps.png",
+    "artifacts\\presentation\\fig_07_sensitivity_sweeps.pdf",
+    "artifacts\\presentation\\fig_08_qaoa_study.png",
+    "artifacts\\presentation\\fig_08_qaoa_study.pdf",
+    "artifacts\\presentation\\fig_08b_qaoa_noise_grid.png",
+    "artifacts\\presentation\\fig_08b_qaoa_noise_grid.pdf",
+    "artifacts\\presentation\\fig_09_qualitative_timeseries.png",
+    "artifacts\\presentation\\fig_09_qualitative_timeseries.pdf",
+    "artifacts\\presentation\\fig_10_handover_latency.png",
+    "artifacts\\presentation\\fig_10_handover_latency.pdf"
+  ],
+  "csvs": [
+    "artifacts\\presentation\\partB_01_main_comparison.csv",
+    "artifacts\\presentation\\partB_01_main_comparison_raw.csv",
+    "artifacts\\presentation\\partB_01b_hysteresis_sweep.csv",
+    "artifacts\\presentation\\partB_02_tradeoff_points.csv",
+    "artifacts\\presentation\\partB_03_lambda_h_sweep.csv",
+    "artifacts\\presentation\\partB_04_end_to_end_outage.csv",
+    "artifacts\\presentation\\partB_04_predictor_metrics.csv",
+    "artifacts\\presentation\\partB_05_ablation_raw.csv",
+    "artifacts\\presentation\\partB_05_ablation_table.csv",
+    "artifacts\\presentation\\partB_06_scalability.csv",
+    "artifacts\\presentation\\partB_07_sensitivity.csv",
+    "artifacts\\presentation\\partB_08_qaoa_heatmap.csv",
+    "artifacts\\presentation\\partB_08_qaoa_study.csv",
+    "artifacts\\presentation\\partB_09_timeseries.csv",
+    "artifacts\\presentation\\partB_10_handover_latency.csv"
+  ],
+  "reports": [
+    "artifacts\\presentation\\headline_claims.md",
+    "artifacts\\presentation\\limitations.md",
+    "artifacts\\presentation\\slides_outline.md",
+    "artifacts\\presentation\\config_dump.json"
+  ]
+}

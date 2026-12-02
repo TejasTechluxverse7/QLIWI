@@ -1,0 +1,24 @@
+# Python & virtual environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Intermediate/legacy pre-fix artifact directories & per-seed pickle cache
+# (Authoritative 20-seed benchmark artifacts live under artifacts/presentation/)
+artifacts/checkpoints/
+artifacts/data/
+artifacts/figures/
+artifacts/results/
+artifacts/presentation/seed_cache/
