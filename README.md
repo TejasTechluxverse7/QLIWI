@@ -37,6 +37,7 @@ QLIWI upgrades the single-file starter script [`qliwi.py`](qliwi.py) (preserved 
 │   ├── presentation.py     # Presentation-grade 20-seed benchmark suite, 12 figures & Part C reports
 │   └── main.py             # CLI entry point (--mode quick | full | presentation | dataset | train-lstm)
 ├── tests/                  # 18 pytest unit & integration tests covering physics, predictors, QUBO/QAOA, CVXPY
+├── paper/                  # IEEEtran LaTeX manuscript (qliwi_ieee.tex), BibTeX, PDF builder & 7-page IEEE PDF
 ├── artifacts/presentation/ # Complete 20-seed CSVs, 300-DPI PNG/PDF plots, checkpoints, dataset & Part C docs
 ├── qliwi.py                # Original 131-line starter baseline script (preserved unchanged)
 ├── requirements.txt        # Python package dependencies
@@ -165,7 +166,12 @@ pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m qliwi.main --mode train-lstm --output-dir artifacts
 .\.venv\Scripts\python.exe -m qliwi.main --mode quick --output-dir artifacts
 .\.venv\Scripts\python.exe -m qliwi.main --mode presentation --seeds 20 --steps 20 --epochs 16 --rl-episodes 120 --output-dir artifacts/presentation
+
+# 4. Rebuild 7-page two-column IEEE PDF from verified results
+.\.venv\Scripts\python.exe paper\build_ieee_pdf.py
 ```
+
+See [`paper/qliwi_ieee.pdf`](paper/qliwi_ieee.pdf) and the IEEEtran source [`paper/qliwi_ieee.tex`](paper/qliwi_ieee.tex) ([`references.bib`](paper/references.bib)) for the full IEEE-style research paper.
 
 ---
 

@@ -1,0 +1,354 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{xcolor}
+
+\begin{document}
+
+\title{QLIWI: Hybrid Classical--Quantum Intelligent Optimization for Reliable LiFi/WiFi Networks}
+
+\author{
+  \IEEEauthorblockN{Tejas Vilas}
+  \IEEEauthorblockA{
+    QLIWI Open-Source Research Framework\\
+    Repository: \url{https://github.com/TejasTechluxverse7/QLIWI}
+  }
+}
+
+\maketitle
+
+\begin{abstract}
+Indoor hybrid Light-Fidelity (Li-Fi) and Wi-Fi networks combine high optical visible-light communication (VLC) capacity with omnidirectional RF coverage, yet suffer frequent link occlusions, random device-tilt fades, and vertical handover ping-pong. We present \textbf{QLIWI}, an open-source, reproducible optimization framework integrating (i) a 3D Lambertian VLC channel with shot, thermal, ambient noise, and co-channel interference alongside an indoor IEEE~802.11ax 5~GHz Wi-Fi model under Random Waypoint (RWP) mobility; (ii) causal PyTorch Long Short-Term Memory (LSTM) blockage prediction evaluated under strict episode-level splits; (iii) a reliability-weighted Quadratic Unconstrained Binary Optimization (QUBO) formulation with provable one-hot feasibility bounds and spatial room-zone decomposition; and (iv) post-association \texttt{CVXPY} proportional-fair airtime and power refinement. Across 20 paired seeds ($U=8$ users, $T=20$ slots), zone-decomposed QLIWI achieves $643.48 \pm 42.01$~Mbps sum throughput and reduces user-level outage probability by $51.3\%$ compared with strongest-signal association ($0.0291 \pm 0.0086$ vs.\ $0.0597 \pm 0.0209$) while attaining $+0.004\%$ QUBO optimality gap vs.\ an exact $O(UA)$ OR-Tools CP-SAT solver with $0.0$ constraint violations. Paired ablations show that removing causal LSTM forecasting increases outage by $+104.3\%$ ($p = 7.629 \times 10^{-6}$), while removing the handover penalty $\lambda_h$ triples ping-pong ($+200.0\%$, $p = 1.526 \times 10^{-5}$). We also benchmark Quantum Approximate Optimization Algorithm (QAOA) circuits ($p=1\text{--}3$, $\le 15$ qubits) on Qiskit Aer under depolarizing and readout noise, finding that warm-starting improves 9-qubit ideal $P(\mathrm{opt})$ from $0.017$ ($p=1$ cold) to $0.266$ ($p=3$ warm), while explicitly noting that classical exact ILP and Simulated Annealing remain faster and no quantum speedup is claimed.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Li-Fi, VLC, hybrid Li-Fi/Wi-Fi, QUBO, QAOA, LSTM blockage prediction, convex optimization, proportional fairness, handover management.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Dense indoor Light-Fidelity (Li-Fi) attocells unlock license-free optical bandwidth capable of hundreds of megabits per second per ceiling LED luminaires~\cite{komine2004fundamental,wu2021survey}. However, unlike 5~GHz RF Wi-Fi, optical wireless links depend strongly on line-of-sight (LOS) propagation, narrow receiver fields of view (FOV), user-held device orientation dynamics~\cite{soltani2019modeling}, co-channel inter-cell interference (ICI), and transient human-body occlusions. Consequently, naive strongest-signal user-to-access-point (AP) association exhibits frequent vertical handovers between Li-Fi and Wi-Fi tiers, ping-pong oscillations, and sharp quality-of-service (QoS) outages~\cite{wu2017access,wang2017load}.
+
+Bridging these tiers requires joint spatial-temporal intelligence: forecasting imminent optical blockages causally from motion and link histories, selecting balanced multi-user AP associations that avoid transient switching, and allocating AP airtime and transmit power under QoS constraints~\cite{kelly1997charging}. Discrete multi-user AP association maps naturally to Quadratic Unconstrained Binary Optimization (QUBO) and Ising Hamiltonians~\cite{lucas2014ising}, inviting both scalable classical heuristics and exploratory benchmarking of near-term Quantum Approximate Optimization Algorithm (QAOA) ansatzes~\cite{farhi2014qaoa,egger2021warmstart}.
+
+Existing prototype studies frequently suffer from three methodological gaps: (1)~unrealistic channel abstractions omitting random receiver tilt, physical noise variances, and ICI; (2)~unvalidated heuristic baselines (e.g., unconstrained particle swarm updates collapsing onto greedy seeds or naive unblocked resource splits); and (3)~selective quantum reporting that logs only the best sampled bitstring rather than full sampling probabilities and noise sensitivity. In this work, we upgrade an initial QUBO prototype (\texttt{qliwi.py}) into \textbf{QLIWI}, a validated IEEE-grade Python benchmark suite addressing all three gaps.
+
+Our main contributions are summarized as follows:
+\begin{enumerate}
+    \item \textbf{Physically Grounded Simulation \& Causal Forecasting:} We integrate 3D Lambertian VLC channel physics~\cite{komine2004fundamental,dimitrov2015principles}, AR(1) receiver tilt~\cite{soltani2019modeling}, RWP mobility, Markov Gilbert--Elliott occlusions, and a causal 19-feature PyTorch LSTM~\cite{hochreiter1997lstm} compared against Logistic Regression and Persistence using strict episode-level splits.
+    \item \textbf{Constrained QUBO, Exact ILP \& Zone Decomposition:} We validate the symmetric QUBO objective with a theoretical feasibility bound $P_{\mathrm{pen}}$, introduce a spatial quadrant decomposition solver with border re-optimization, fix PSO via discrete softmax exploration, add a 3GPP-style RSS/SINR hysteresis + Time-to-Trigger (TTT) baseline, and formulate an exact $O(UA)$ OR-Tools CP-SAT unary reformulation solving 200-qubit instances in $<80$~ms.
+    \item \textbf{Convex Resource Refinement & Validated Fallbacks:} Post-association \texttt{CVXPY} perspective optimization maximizes proportional fairness $\sum_u \log(R_u + \epsilon)$ under AP power, bandwidth, and minimum-rate QoS constraints, contrasted against unblocked equal-share allocation and legacy blocked-link-agnostic naive allocation.
+    \item \textbf{Rigorous 20-Seed & Noisy QAOA Evaluation:} We report paired mean $\pm 95\%$ confidence intervals (CI), Wilcoxon signed-rank tests, environmental sweeps, runtime scaling up to $U=40$ users ($200$ qubits), and Qiskit Aer QAOA distribution metrics ($P(\mathrm{opt})$, $P(\mathrm{feasible})$, expected-energy approximation ratio, gate counts, and depolarizing/readout heatmaps) without claiming quantum advantage.
+\end{enumerate}
+
+\section{System, Channel, and Mobility Models}
+
+\subsection{Indoor Geometry and Hybrid Topology}
+We consider an $L \times L$ indoor room ($L = 8.0$~m) with ceiling-to-UE vertical separation $H = 2.5$~m. By default, a $2 \times 2$ array of $K=4$ Li-Fi LED APs is mounted at coordinates $(2,2)$, $(2,6)$, $(6,2)$, and $(6,6)$~m, complemented by one omnidirectional IEEE~802.11ax 5~GHz Wi-Fi AP centered at $(4,4)$~m ($A = K + 1 = 5$ total APs; $A \in \{5, 10, 17\}$ under AP-count sweeps). Discrete time advances in slots $\Delta t = 0.5$~s over episodes of length $T$.
+
+\subsection{3D Lambertian VLC Channel Model}
+For user $u \in \{1,\dots,U\}$ at planar position $(x_u, y_u)$ and LED $k \in \{1,\dots,K\}$ at $(x_k, y_k)$, the Euclidean distance is $d_{u,k} = \sqrt{(x_u - x_k)^2 + (y_u - y_k)^2 + H^2}$. Assuming downward-facing transmitters, the irradiance cosine is $\cos \phi_{u,k} = H / d_{u,k}$. User device orientation follows an AR(1) random process ($\rho = 0.85$) on polar tilt $\theta_u$ (mean $20^\circ$, std $10^\circ$, truncated to $60^\circ$) and smoothed heading azimuth $\omega_u$, yielding unit receiver normal $\mathbf{n}_u = (\sin\theta_u\cos\omega_u, \sin\theta_u\sin\omega_u, \cos\theta_u)$~\cite{soltani2019modeling}. The incidence cosine is $\cos\psi_{u,k} = \big((x_k-x_u)n_{u,x} + (y_k-y_u)n_{u,y} + H n_{u,z}\big)/d_{u,k}$. The optical LOS DC channel gain is~\cite{komine2004fundamental}:
+\begin{equation}
+    H^{\mathrm{LOS}}_{u,k}(0) = \frac{(m+1) A_{\mathrm{pd}}}{2\pi d_{u,k}^2} \cos^m(\phi_{u,k}) \, T_s \, g(\psi_{u,k}) \cos(\psi_{u,k}) \, \mathbb{I}(0 < \psi_{u,k} \le \Psi_c),
+\end{equation}
+where Lambertian order $m = -\ln 2 / \ln(\cos\Phi_{1/2}) = 1.0$ ($\Phi_{1/2}=60^\circ$), photodiode area $A_{\mathrm{pd}} = 10^{-4}\text{ m}^2$, filter gain $T_s = 1.0$, half-angle FOV $\Psi_c = 60^\circ$, and non-imaging concentrator gain $g(\psi) = n_c^2 / \sin^2\Psi_c$ ($n_c = 1.5$).
+
+With optical transmit power $P_k = 10$~W, photodiode responsivity $R_{\mathrm{pd}} = 0.53$~A/W, and DCO-OFDM optical-to-electrical conversion scale $\kappa = 0.5$, the desired electrical signal power is $S_{u,k} = (\kappa R_{\mathrm{pd}} P_k H^{\mathrm{LOS}}_{u,k})^2$. Under unity frequency reuse, neighboring LEDs create full co-channel ICI: $\mathrm{ICI}_{u,k} = \sum_{j \ne k} S_{u,j}$. Noise variance over effective baseband bandwidth $B_n = 0.5 B_{\mathrm{VLC}} = 20$~MHz sums shot noise (from total received optical power plus ambient photocurrent $I_{\mathrm{bg}} = 740\text{ }\mu\text{A}$) and FET thermal feedback/channel noise~\cite{komine2004fundamental}:
+\begin{align}
+    \sigma_{\mathrm{shot},u,k}^2 &= 2 q \left( R_{\mathrm{pd}} \sum_{j=1}^K P_j H^{\mathrm{LOS}}_{u,j} + I_{\mathrm{bg}} I_2 \right) B_n, \\
+    \sigma_{\mathrm{th}}^2 &= \frac{8\pi k_B T_k}{G_{\mathrm{ol}}} \eta_A I_2 B_n^2 + \frac{16\pi^2 k_B T_k \Gamma}{g_m} \eta_A^2 I_3 B_n^3,
+\end{align}
+with noise scaling factor $\sigma_{\mathrm{VLC},u,k}^2 = \eta_{\mathrm{noise}}(\sigma_{\mathrm{shot},u,k}^2 + \sigma_{\mathrm{th}}^2)$. Electrical SINR $\gamma_{u,k}^{\mathrm{VLC}} = S_{u,k}/(\mathrm{ICI}_{u,k} + \sigma_{\mathrm{VLC},u,k}^2)$ maps to the achievable DCO-OFDM capacity lower bound~\cite{dimitrov2015principles}:
+\begin{equation}
+    R_{u,k}^{\mathrm{LiFi}} = \frac{B_{\mathrm{VLC}}}{2} \log_2\!\left(1 + \frac{e}{2\pi} \gamma_{u,k}^{\mathrm{VLC}}\right) \quad [\text{Mbps}].
+\end{equation}
+
+\subsection{Indoor IEEE~802.11ax Wi-Fi Model and Markov Blockage}
+For the 5~GHz Wi-Fi tier ($P_{\mathrm{WiFi}} = 20$~dBm, $B_{\mathrm{WiFi}} = 40$~MHz, noise figure $7$~dB), path loss follows the TGax indoor breakpoint model ($d_{\mathrm{bp}} = 5.0$~m, slope $20$ below and $35$ above $d_{\mathrm{bp}}$) plus AR(1)-correlated log-normal shadowing ($\sigma_{\mathrm{sh}} = 2.0$~dB). Link rate is scaled by MAC efficiency $\eta_{\mathrm{MAC}} = 0.55$ and capped at $200.0$~Mbps.
+
+Physical LOS occlusion probability increases with crowd density $\rho_c$, horizontal link length, and device tilt (and equals $0.99$ outside FOV), while Wi-Fi experiences low RF deep-fade probability ($0.01 \rho_c$). Ground-truth binary blockages $B_{t,u,a} \in \{0,1\}$ evolve via a Gilbert--Elliott Markov transition matching stationary rate $P^{\mathrm{phys}}_{t,u,a}$:
+\begin{equation}
+    \Pr(B_{t,u,a}=1 \mid B_{t-1,u,a}) = \alpha B_{t-1,u,a} + (1-\alpha) P^{\mathrm{phys}}_{t,u,a}, \quad \alpha = 0.72.
+\end{equation}
+Crucially, we separate \textbf{link-level blockage rate} (fraction of all $(t,u,a)$ links with $B_{t,u,a}=1$) from \textbf{user-level outage probability} (fraction of $(t,u)$ user-slots whose realized serving rate falls below $R_{\min}=2.0$~Mbps).
+
+\begin{table}[t]
+\centering
+\caption{Key System \& Benchmark Parameters (\texttt{config\_dump.json})}
+\label{tab:params}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Verified Value} \\
+\midrule
+Room size / ceiling diff $(L, H)$ & $8.0\text{ m} \times 8.0\text{ m}$, $H = 2.5\text{ m}$ \\
+Li-Fi LEDs / Wi-Fi AP & $2 \times 2$ grid ($10$~W each) + 1 centered Wi-Fi ($20$~dBm) \\
+VLC optics ($\Phi_{1/2}, \Psi_c, A_{\mathrm{pd}}, R_{\mathrm{pd}}, n_c$) & $60^\circ$, $60^\circ$, $10^{-4}\text{ m}^2$, $0.53\text{ A/W}$, $1.5$ \\
+VLC bandwidth / $I_{\mathrm{bg}}$ / noise scale & $40$~MHz ($20$~MHz eff.), $740\text{ }\mu\text{A}$, $1.0$ \\
+Wi-Fi ($f_c, B, \mathrm{NF}, \eta_{\mathrm{MAC}}, R_{\max}$) & $5$~GHz, $40$~MHz, $7$~dB, $0.55$, $200$~Mbps \\
+RWP mobility ($U, T, \Delta t, v_{\min}, v_{\max}$) & $8$ UEs, $20$ slots, $0.5$~s, $0.4\text{--}1.6$~m/s \\
+QUBO ($\lambda_h, P_{\mathrm{pen}}, \mu_{\mathrm{LiFi}}, \mu_{\mathrm{WiFi}}$) & $0.3$, $3.0$, $0.08$, $0.02$ ($120$ SA sweeps) \\
+Predictor (split, $k$, epochs) & $12/4/4$ ep.\ split (seeds \texttt{2000..2019}), $k=6$, $16$ \\
+Refinement ($R_{\min}, P_{\max}^{\mathrm{LiFi}}, P_{\min}^{\mathrm{LED}}, P_{\mathrm{WiFi}}$) & $2.0$~Mbps, $12.0$~W, $1.0$~W, $0.1$~W \\
+Handover latency ($\mathrm{VHO}, \mathrm{HHO}$) & $50.0$~ms (Li-Fi$\leftrightarrow$Wi-Fi), $15.0$~ms (intra-Li-Fi) \\
+Evaluation / QAOA shots & $20$ paired seeds (\texttt{100..119}), $1024$ shots \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Causal Blockage Prediction}
+
+To prevent data leakage, predictors observe strictly past observations $\{t-k, \dots, t-1\}$ for each $(u,a)$ pair to estimate $\hat{P}_{t,u,a}^{\mathrm{block}} = \Pr(B_{t,u,a}=1 \mid \mathbf{X}_{t-k:t-1,u,a})$. Each time step constructs a 19-dimensional causal feature vector containing normalized UE position $(x,y)$, velocity $(v_x, v_y)$, scalar speed, device tilt and $(\sin\omega, \cos\omega)$, relative UE-to-AP offset and distance, radial approach velocity, log-channel gain, normalized SINR, normalized rate, past observed blockage indicator $B_{t-1,u,a}$, current association one-hot flag, recent handover indicator, and AP-tier flag.
+
+We evaluate three causal models on a $20$-episode dataset (seeds \texttt{2000..2019}) split strictly at the episode level into $12$ training, $4$ validation, and $4$ held-out test episodes ($2{,}240$ test $(t,u,a)$ samples):
+\begin{itemize}
+    \item \textbf{BlockageLSTM:} A 2-layer PyTorch LSTM (\texttt{hidden\_size=32}, \texttt{dropout=0.15}, \texttt{LayerNorm}, 2-layer MLP head) trained with AdamW, cosine LR decay, and binary cross-entropy loss with validation checkpointing.
+    \item \textbf{Logistic Regression:} $\ell_2$-regularized logistic regression fit on flattened $k$-slot normalized histories.
+    \item \textbf{Persistence Baseline:} Outputs $\hat{P}_{t,u,a} = 0.99 B_{t-1,u,a} + 0.01 (1 - B_{t-1,u,a})$ using only the immediate previous blockage state.
+\end{itemize}
+
+\section{Reliability-Aware QUBO Formulation, Decomposition \& Solvers}
+
+\subsection{Symmetrized QUBO and Feasibility Bound}
+Given achievable link rates $R \in \mathbb{R}^{U \times A}$ and predicted blockage probabilities $\hat{P}_B \in [0,1]^{U \times A}$, let reliability-weighted reward be normalized as $\tilde{W}_{u,a} = W_{u,a} / (\max W + \epsilon)$, where $W_{u,a} = R_{u,a}(1 - \hat{P}_{B,u,a})$. Using binary association variables $x_{u,a} \in \{0,1\}$ flattened as $i = uA+a$, the starter QUBO formulation~\cite{lucas2014ising} minimized via $E(\mathbf{x}) = \mathbf{x}^\top Q \mathbf{x}$ is:
+\begin{equation}
+\begin{split}
+    E(\mathbf{x}) &= -\sum_{u,a} \tilde{W}_{u,a} x_{u,a} + \lambda_h \sum_{u, a \ne a^{\mathrm{prev}}_u} x_{u,a} \\
+    &\quad + \sum_{a=0}^{A-1} \mu_a \left(\sum_{u=0}^{U-1} x_{u,a}\right)^2 + P_{\mathrm{pen}} \sum_{u=0}^{U-1} \left(\sum_{a=0}^{A-1} x_{u,a} - 1\right)^2,
+\end{split}
+\end{equation}
+up to constant offset $U P_{\mathrm{pen}}$, where $\mu_a = \mu_{\mathrm{WiFi}}$ on the Wi-Fi AP and $\mu_{\mathrm{LiFi}}$ on Li-Fi APs. We prove in \texttt{minimum\_feasible\_penalty} that choosing
+\begin{equation}
+    P_{\mathrm{pen}} \ge 1.25 \max\big\{ \max \tilde{W},\; \lambda_h + \max_a \mu_a (2U - 1),\; 1 \big\}
+\end{equation}
+guarantees every infeasible vector ($\sum_a x_{u,a} \ne 1$) possesses strictly higher QUBO energy than a feasible neighbor, ensuring exact feasibility as $U$ scales to $40$ ($200$ qubits).
+
+\subsection{Room-Zone Decomposition \& Exact Ising/Sub-QUBO Extraction}
+To partition large problems into bounded qubit blocks, users are grouped by room quadrant ($2\times 2$ spatial zones). Because binary idempotence $x_i^2 = x_i$ holds, fixing interior assignments $\mathbf{x}_{S^c}$ yields an exact conditional sub-QUBO on subset $S$: $Q_{\mathrm{sub}} = Q_{S,S}$ with diagonal shift $+2(Q_{S,S^c}\mathbf{x}_{S^c})$. Phase~1 solves each spatial zone sequentially; Phase~2 re-optimizes border users within $1.0$~m of interior quadrant boundaries with non-border users fixed.
+
+\subsection{Solvers Benchmark}
+We evaluate 11 assignment policies: (1)~\textbf{Strongest} ($\arg\max_a R_{u,a}$); (2)~\textbf{Hysteresis HO} (3GPP-style SINR margin sweep $0\text{--}6$~dB, default $3$~dB, $\mathrm{TTT}=2$); (3)~\textbf{Reliability Greedy} ($\arg\max_a W_{u,a}$); (4)~\textbf{OR-Tools ILP} (exact CP-SAT reformulation using $O(UA)$ unary cardinality variables $n_a^2 = \sum_{k=1}^{U}(2k-1)y_{a,k}$ whenever AP couplings are separable, else McCormick linearization); (5)~\textbf{Full SA} (hybrid bitflip + one-hot swap moves); (6)~\textbf{QLIWI (Decomp SA)}; (7)~\textbf{PSO (Random Init)} (discrete softmax/categorical particle swarm over valid one-hot logits without greedy seed collapse); (8)~\textbf{GA} (one-hot crossover/mutation genetic algorithm); (9)~\textbf{PPO} and (10)~\textbf{DQN} (contextual actor-critic and Huber-loss deep Q-network trained for $120$ episodes each); and (11)~\textbf{Ocean SA sampler (classical)} (\texttt{dimod}/\texttt{dwave-samplers} classical simulated annealing).
+
+For quantum simulation, \texttt{build\_qubo} maps symmetrically via $x_i = (1 - s_i)/2$ to Ising $(h, J, \text{offset})$ and executes native Qiskit QAOA ansatzes ($p \in \{1,2,3\}$, COBYLA optimizer, CVaR objective $\alpha=0.25$, $1024$ shots) on \texttt{Qiskit Aer} under cold vs.\ warm initialization~\cite{egger2021warmstart} ($\theta_i = 2\arcsin(\sqrt{c_i})$, $\varepsilon=0.25$) across ideal statevector and density-matrix/tensor-channel noisy grids ($p_{\mathrm{dep}} \in [0, 0.02]$, $p_{\mathrm{ro}} \in [0, 0.05]$).
+
+\section{Convex Post-Association Refinement}
+
+Given association $a(u)$ and unblocked active users $\mathcal{U}_a$, \texttt{refine\_resources\_cvxpy} jointly optimizes per-user AP airtime shares $\tau_u \ge 0$ and time-averaged transmit powers $e_u = \tau_u p_u \ge 0$ using \texttt{CVXPY} (\texttt{CLARABEL}/\texttt{SCS}):
+\begin{equation}
+\begin{aligned}
+    \max_{\tau, e, s \ge 0} \quad & \sum_{u} \log\!\big(R_u(\tau_u, e_u) + \epsilon\big) - 25 \sum_{u} s_u \\
+    \text{s.t.} \quad & R_u(\tau_u, e_u) = \frac{B_{\mathrm{eff},u}}{\ln 2} \Big(-\mathrm{rel\_entr}(\tau_u,\; \tau_u + \alpha_u e_u)\Big), \\
+    & \sum_{u \in \mathcal{U}_a} \tau_u \le 1, \quad \sum_{u \in \mathcal{U}_a} e_u \le P_{\max,a}, \\
+    & e_u \le P_{\mathrm{peak},a} \tau_u, \quad R_u + s_u \ge R_{\min},
+\end{aligned}
+\end{equation}
+where $\alpha_u$ extracts effective channel-to-noise slope and $-\mathrm{rel\_entr}(x,y) = x\ln(y/x)$ maintains disciplined convex concavity. Realized rate multiplies airtime correctly: $R_u = \tau_u B_{\mathrm{eff},u}\log_2(1 + \alpha_u e_u / \tau_u)$. We compare CVXPY against (a)~\texttt{equal\_share\_allocation} ($\tau_u = 1/|\mathcal{U}_a|$, $e_u = P_{\max,a}/|\mathcal{U}_a|$ over \emph{unblocked} users) and (b)~legacy \texttt{naive\_allocation} (dividing airtime equally across \emph{all} assigned users including blocked links at nominal LED power $10$~W).
+
+\section{Results \& Statistical Analysis}
+
+All experiments evaluate $20$ paired seeds (\texttt{100..119}) and report mean $\pm 95\%$ Student-$t$ CI alongside two-sided paired Wilcoxon signed-rank $p$-values and Cohen's $d_z$.
+
+\subsection{Main 11-Method Benchmark}
+Table~\ref{tab:main} and Fig.~\ref{fig:main} summarize baseline performance at $U=8, T=20$. Compared with \texttt{Strongest} ($644.45 \pm 42.21$~Mbps, outage $0.0597 \pm 0.0209$, interruption $825.8$~ms), \texttt{QLIWI (Decomp SA)} retains virtually identical throughput ($643.48 \pm 42.01$~Mbps) while slashing user outage by $51.3\%$ ($0.0291 \pm 0.0086$), handover rate by $25.7\%$ ($0.0809$ vs.\ $0.1089$), ping-pong by $59.6\%$ ($0.0066$ vs.\ $0.0163$), and interruption latency to $615.0 \pm 86.3$~ms. Zone-decomposed QLIWI closely matches exact \texttt{OR-Tools ILP} ($+0.004\%$ QUBO gap, $0.0$ violations).
+
+Among competing baselines, \texttt{Reliability Greedy} achieves lower user outage ($0.0225 \pm 0.0069$) at lower throughput ($626.85 \pm 41.53$~Mbps) and $3.0\times$ higher ping-pong ($0.0198$). Sweeping hysteresis margin $0\text{--}6$~dB lowers handover ($0.0461$ to $0.0026$) but forces Wi-Fi stickiness, reducing throughput from $383.70$ to $219.04$~Mbps ($261.45$~Mbps at $3$~dB). After $120$ training episodes, \texttt{PPO} collapses conservatively onto an all-Wi-Fi policy ($200.00 \pm 0.00$~Mbps, $0.0$ handovers), whereas \texttt{DQN} learns a hybrid policy ($535.06 \pm 41.69$~Mbps, $0.0632$ HO). Randomly initialized \texttt{PSO} yields $0.0$ constraint violations and $+0.006\%$ QUBO gap, resolving the prior greedy collapse bug.
+
+\begin{table*}[t]
+\centering
+\caption{Main 11-Method Benchmark Comparison Across 20 Paired Seeds ($U=8, T=20$, Mean $\pm$ 95\% CI)}
+\label{tab:main}
+\scriptsize
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Method} & \textbf{Sum Tput (Mbps)} & \textbf{User Outage} & \textbf{Handover Rate} & \textbf{Ping-Pong Rate} & \textbf{Jain Fairness} & \textbf{Runtime/Slot (ms)} & \textbf{Opt Gap vs ILP (\%)} \\
+\midrule
+QLIWI (Decomp SA)            & $643.48 \pm 42.01$ & $0.0291 \pm 0.0086$ & $0.0809 \pm 0.0114$ & $0.0066 \pm 0.0025$ & $0.767 \pm 0.050$ & $52.27 \pm 7.16$  & $+0.004$ \\
+OR-Tools ILP                 & $643.27 \pm 42.25$ & $0.0291 \pm 0.0086$ & $0.0803 \pm 0.0113$ & $0.0063 \pm 0.0023$ & $0.766 \pm 0.050$ & $15.47 \pm 1.42$  & $0.000$ \\
+Full SA                      & $643.27 \pm 42.25$ & $0.0291 \pm 0.0086$ & $0.0803 \pm 0.0113$ & $0.0063 \pm 0.0023$ & $0.766 \pm 0.050$ & $23.79 \pm 3.21$  & $0.000$ \\
+PSO (Random Init)            & $643.81 \pm 42.52$ & $0.0294 \pm 0.0087$ & $0.0809 \pm 0.0114$ & $0.0063 \pm 0.0023$ & $0.768 \pm 0.050$ & $17.26 \pm 2.00$  & $+0.006$ \\
+GA                           & $643.50 \pm 42.29$ & $0.0291 \pm 0.0086$ & $0.0809 \pm 0.0112$ & $0.0069 \pm 0.0028$ & $0.766 \pm 0.050$ & $98.49 \pm 13.65$ & $-0.002$ \\
+Strongest                    & $644.45 \pm 42.21$ & $0.0597 \pm 0.0209$ & $0.1089 \pm 0.0141$ & $0.0163 \pm 0.0053$ & $0.782 \pm 0.047$ & $0.039 \pm 0.004$ & $+0.323$ \\
+Reliability Greedy           & $626.85 \pm 41.53$ & $0.0225 \pm 0.0069$ & $0.1030 \pm 0.0147$ & $0.0198 \pm 0.0062$ & $0.773 \pm 0.049$ & $0.048 \pm 0.006$ & $-0.118$ \\
+Hysteresis HO ($3$~dB)       & $261.45 \pm 35.20$ & $0.0203 \pm 0.0076$ & $0.0109 \pm 0.0048$ & $0.0000 \pm 0.0000$ & $0.854 \pm 0.061$ & $0.053 \pm 0.006$ & $+1.584$ \\
+PPO ($120$ eps)              & $200.00 \pm 0.00$  & $0.0159 \pm 0.0068$ & $0.0000 \pm 0.0000$ & $0.0000 \pm 0.0000$ & $0.996 \pm 0.002$ & $2.26 \pm 0.29$   & $+1.833$ \\
+DQN ($120$ eps)              & $535.06 \pm 41.69$ & $0.0269 \pm 0.0075$ & $0.0632 \pm 0.0092$ & $0.0063 \pm 0.0035$ & $0.724 \pm 0.047$ & $2.00 \pm 0.29$   & $+0.341$ \\
+Ocean SA sampler (classical) & $629.11 \pm 42.70$ & $0.0394 \pm 0.0099$ & $0.1059 \pm 0.0102$ & $0.0122 \pm 0.0033$ & $0.769 \pm 0.045$ & $102.59 \pm 8.24$ & $+0.489$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../artifacts/presentation/fig_01_main_comparison.pdf}
+    \caption{Main 11-method baseline comparison across 20 paired seeds ($U=8, T=20$, mean $\pm 95\%$ CI). All optimization-based solvers achieve $0.0$ constraint violations.}
+    \label{fig:main}
+\end{figure*}
+
+\subsection{Throughput--Outage--Handover Pareto Trade-off}
+Figs.~\ref{fig:pareto} and~\ref{fig:lamh} show two-dimensional Pareto frontiers and the handover penalty sweep $\lambda_h \in [0, 1.0]$. Moderate handover regularization ($\lambda_h = 0.3$) suppresses ping-pong from $0.0198$ ($\lambda_h=0$) to $0.0066$ while sustaining $643.48$~Mbps throughput. Beyond $\lambda_h = 0.5$, over-penalizing switches traps mobile UEs on degraded links or congested Wi-Fi, dropping throughput to $288.00$~Mbps at $\lambda_h = 1.0$.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{../artifacts/presentation/fig_02_tradeoff_pareto.pdf}
+    \caption{Pareto trade-off scatter plots showing 95\% CI error bars for throughput vs.\ handover rate (left) and user-level outage vs.\ handover rate (right).}
+    \label{fig:pareto}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{../artifacts/presentation/fig_03_lambda_h_pareto.pdf}
+    \caption{Effect of QUBO handover weight $\lambda_h \in \{0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0\}$ on throughput, handover rate, ping-pong, and outage.}
+    \label{fig:lamh}
+\end{figure}
+
+\subsection{Blockage Prediction \& Component Ablations}
+Table~\ref{tab:pred} and Fig.~\ref{fig:pred} report held-out predictor scores and closed-loop QLIWI performance. While \texttt{LSTM} achieves the highest ROC-AUC ($0.9793$) and lowest Brier calibration score ($0.0523$), hard $\{0,1\}$ \texttt{Persistence} yields lower closed-loop outage ($0.0197 \pm 0.0057$ vs.\ $0.0291 \pm 0.0086$) under persistent Markov occlusions, whereas soft-calibrated \texttt{LSTM} produces fewer handovers ($0.0809$ vs.\ $0.0891$) and ping-pong events ($0.0066$ vs.\ $0.0097$).
+
+Paired ablations in Table~\ref{tab:abl} verify each architectural module: removing LSTM increases outage by $+104.3\%$ ($p=7.629\times 10^{-6}$, $d_z=1.11$); removing $\lambda_h$ raises handover ($+29.3\%$) and ping-pong ($+200.0\%$, $p=1.526\times 10^{-5}$); and replacing CVXPY refinement with \texttt{naive allocation} cuts throughput by $-2.62\%$ ($p=1.907\times 10^{-6}$, $d_z=-1.85$), whereas unblocked \texttt{equal alloc} nearly matches CVXPY ($+0.00\%$, $p=0.08255$) since equal TDMA airtime aligns with Kelly proportional fairness~\cite{kelly1997charging} whenever $R_{\min}=2.0$~Mbps is slack.
+
+\begin{table}[t]
+\centering
+\caption{Blockage Predictors (4 Test Episodes, $2{,}240$ Samples) \& 20-Seed Closed-Loop QLIWI Impact}
+\label{tab:pred}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Predictor} & \textbf{AUC / Brier} & \textbf{F1 Score} & \textbf{E2E Outage} & \textbf{E2E HO / PP} \\
+\midrule
+LSTM                & $0.9793$ / $0.0523$ & $0.9343$ & $0.0291 \pm 0.0086$ & $0.0809$ / $0.0066$ \\
+Logistic Regression & $0.9783$ / $0.0538$ & $0.9327$ & $0.0256 \pm 0.0074$ & $0.0859$ / $0.0090$ \\
+Persistence         & $0.9376$ / $0.0621$ & $0.9354$ & $0.0197 \pm 0.0057$ & $0.0891$ / $0.0097$ \\
+No Predictor        & ---                 & ---      & $0.0594 \pm 0.0177$ & $0.0898$ / $0.0066$ \\
+Oracle (True $B$)   & $1.0000$ / $0.0000$ & $1.0000$ & $0.0044 \pm 0.0040$ & $0.0891$ / $0.0076$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{../artifacts/presentation/fig_04_predictor_evaluation.pdf}
+    \caption{Held-out test ROC curves (left), calibration diagram (middle), and 20-seed closed-loop QLIWI user outage comparison (right).}
+    \label{fig:pred}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Component Ablation Study (20 Paired Seeds, Wilcoxon $p$ \& $d_z$)}
+\label{tab:abl}
+\scriptsize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Variant} & \textbf{Tput $\Delta$\% ($p$)} & \textbf{Outage $\Delta$\% ($p, d_z$)} & \textbf{HO $\Delta$\% ($p, d_z$)} \\
+\midrule
+QLIWI (Full)        & $643.48$~Mbps & $0.0291$ & $0.0809$ \\
+w/o LSTM            & $+3.40\%$ ($8.2\mathrm{e}{-5}$) & $+104.3\%$ ($7.6\mathrm{e}{-6}, 1.11$) & $+11.0\%$ ($8.5\mathrm{e}{-3}, 0.65$) \\
+w/o handover term   & $-2.24\%$ ($4.2\mathrm{e}{-3}$) & $-6.5\%$ ($0.470, -0.21$) & $+29.3\%$ ($1.5\mathrm{e}{-5}, 1.50$) \\
+w/o ref.\ (equal)   & $+0.00\%$ ($0.083$) & $0.0\%$ ($1.00$) & $0.0\%$ ($1.00$) \\
+naive allocation    & $-2.62\%$ ($1.9\mathrm{e}{-6}$) & $0.0\%$ ($1.00$) & $0.0\%$ ($1.00$) \\
+w/o decomposition   & $-0.03\%$ ($1.00$) & $0.0\%$ ($1.00$) & $-0.8\%$ ($1.00$) \\
+w/o warm start      & $0.00\%$ ($1.00$) & $0.0\%$ ($1.00$) & $0.0\%$ ($1.00$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Scalability, Environmental Sweeps \& Qualitative Behavior}
+Table~\ref{tab:scale} and Fig.~\ref{fig:scale} scale users from $U=4$ ($20$ qubits) to $U=40$ ($200$ qubits). Thanks to its exact $O(UA)$ unary cardinality reformulation, \texttt{OR-Tools ILP} scales cleanly from $8.94$~ms to $78.35$~ms, outperforming \texttt{Full SA} ($105.56$~ms) and \texttt{Decomposed SA} ($175.22$~ms, gap $+0.058\%$). Thus, under fixed per-zone sweeps ($120\text{--}160$), zone decomposition does not yield a classical runtime crossover before $U=40$ because solving four room zones plus border re-optimization executes more aggregate sweeps than a single full-vector anneal; its primary benefit is keeping subproblem dimensions bounded within near-term quantum circuit limits ($\le 15$ qubits) with negligible objective loss. Meanwhile, \texttt{GA} deteriorates noticeably at $U=40$ ($+0.612\%$ gap, $0.1026$ outage, $0.2302$ HO rate). Fig.~\ref{fig:sens} highlights sensitivity to speed, crowd density, AP count, and receiver noise, while Fig.~\ref{fig:ts} illustrates a single-seed trace (\texttt{seed 100}) where causal LSTM predictions spike cleanly during real \texttt{UE0-LiFi1} optical blockage intervals and prevent futile switching.
+
+\begin{table}[t]
+\centering
+\caption{Scalability Across $U = 4\text{--}40$ ($20\text{--}200$ Qubits, 20 Seeds)}
+\label{tab:scale}
+\scriptsize
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\textbf{$U$ (Qubits)} & \textbf{Solver} & \textbf{Time (ms)} & \textbf{Tput (Mbps)} & \textbf{Outage} & \textbf{Gap (\%)} \\
+\midrule
+\multirow{3}{*}{4 (20)}  & ILP        & $8.94$   & $434.14$ & $0.0156$ & $0.000$ \\
+                         & Full SA    & $14.23$  & $434.14$ & $0.0156$ & $0.000$ \\
+                         & Decomp SA  & $31.88$  & $434.64$ & $0.0156$ & $-0.010$ \\
+\midrule
+\multirow{3}{*}{20 (100)} & ILP       & $38.83$  & $950.74$ & $0.0409$ & $0.000$ \\
+                         & Full SA    & $54.84$  & $950.31$ & $0.0416$ & $+0.001$ \\
+                         & Decomp SA  & $103.91$ & $949.27$ & $0.0413$ & $+0.023$ \\
+\midrule
+\multirow{4}{*}{40 (200)} & ILP       & $78.35$  & $953.85$ & $0.0687$ & $0.000$ \\
+                         & Full SA    & $105.56$ & $960.73$ & $0.0702$ & $+0.006$ \\
+                         & Decomp SA  & $175.22$ & $941.37$ & $0.0848$ & $+0.058$ \\
+                         & GA         & $125.89$ & $1036.39$& $0.1026$ & $+0.612$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{../artifacts/presentation/fig_06_scalability.pdf}
+    \caption{Runtime (log scale), sum throughput, outage, and QUBO optimality gap across $U \in \{4,8,12,16,20,30,40\}$ ($20\text{--}200$ qubits).}
+    \label{fig:scale}
+\end{figure}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../artifacts/presentation/fig_07_sensitivity_sweeps.pdf}
+    \caption{Environmental sensitivity sweeps (user speed, crowd blockage density, AP count, receiver noise scale) comparing QLIWI vs.\ classical baselines.}
+    \label{fig:sens}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{../artifacts/presentation/fig_09_qualitative_timeseries.pdf}
+    \caption{Single-episode trace (\texttt{seed 100}, $U=6$): RWP spatial trajectories (left), association timeline (top-right), and optical blockage vs.\ causal LSTM response on \texttt{UE0-LiFi1} (bottom-right).}
+    \label{fig:ts}
+\end{figure*}
+
+\subsection{Qiskit Aer QAOA Distribution \& Noise Study}
+Table~\ref{tab:qaoa} and Fig.~\ref{fig:qaoa} evaluate full-distribution QAOA metrics across $20$ seeds at $1024$ shots for 9-qubit (\texttt{U3\_A3}) and 15-qubit (\texttt{U3\_A5}) instances. Warm-starting~\cite{egger2021warmstart} dramatically lifts ideal $P(\mathrm{opt})$ from $0.017$ ($p=1$ cold) to $0.266$ ($p=3$ warm, expected-energy approximation ratio $0.908$) on 9 qubits and from $0.003$ to $0.205$ on 15 qubits (\texttt{circuit\_depth=50}, $135$ two-qubit gates). Under NISQ-scale noise ($p_{\mathrm{dep}}=0.01, p_{\mathrm{ro}}=0.02$) at $p=2$, warm-start $P(\mathrm{opt})$ degrades from $0.245$ to $0.120$, and further drops to $0.02\text{--}0.03$ at $p_{\mathrm{dep}}=0.02$.
+
+\begin{table}[t]
+\centering
+\caption{Qiskit Aer QAOA Distribution Study (20 Seeds, 1024 Shots)}
+\label{tab:qaoa}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Instance ($n$)} & \textbf{$p$ / Init} & \textbf{Noise} & \textbf{$P(\mathrm{opt})$} & \textbf{$P(\mathrm{feas})$} & \textbf{Approx.} & \textbf{Depth / 2Q} \\
+\midrule
+U3\_A3 (9q)  & 1 / cold & ideal       & $0.017$ & $0.390$ & $0.757$ & $14 / 18$ \\
+U3\_A3 (9q)  & 3 / cold & ideal       & $0.069$ & $0.523$ & $0.881$ & $30 / 54$ \\
+U3\_A3 (9q)  & 1 / warm & ideal       & $0.198$ & $0.542$ & $0.894$ & $16 / 18$ \\
+U3\_A3 (9q)  & 2 / warm & ideal       & $0.245$ & $0.492$ & $0.897$ & $25 / 36$ \\
+U3\_A3 (9q)  & 2 / warm & $0.01/0.02$ & $0.120$ & $0.328$ & $0.867$ & $25 / 36$ \\
+U3\_A3 (9q)  & 3 / warm & ideal       & $0.266$ & $0.464$ & $0.908$ & $36 / 54$ \\
+U3\_A5 (15q) & 3 / cold & ideal       & $0.022$ & $0.241$ & $0.860$ & $44 / 135$ \\
+U3\_A5 (15q) & 3 / warm & ideal       & $0.205$ & $0.297$ & $0.887$ & $50 / 135$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{../artifacts/presentation/fig_08_qaoa_study.pdf}
+    \caption{Ideal QAOA $P(\mathrm{opt})$ and expected-energy approximation ratio for 9-qubit and 15-qubit instances (top), plus depolarizing noise heatmaps (bottom).}
+    \label{fig:qaoa}
+\end{figure}
+
+\section{Honest Limitations \& Conclusions}
+
+In keeping with strict scientific transparency, several scope boundaries apply:
+\begin{enumerate}
+    \item \textbf{Synthetic Data Only:} Mobility, VLC/Wi-Fi propagation, and Gilbert--Elliott Markov occlusions are generated synthetically rather than measured from hardware testbeds.
+    \item \textbf{Simulator-Only QAOA \& No Quantum Advantage:} QAOA ($p=1\text{--}3$, $\le 15$ qubits) is evaluated strictly on Qiskit Aer simulators; \texttt{Ocean SA sampler (classical)} executes classical Simulated Annealing. Exact classical \texttt{OR-Tools ILP} ($78.35$~ms at $U=40$) and \texttt{Full SA} ($105.56$~ms) solve all instances faster and to better objectives than variational circuits.
+    \item \textbf{Subtle Trade-offs Against Classical Baselines:} \texttt{QLIWI} reduces outage $-51.3\%$ vs.\ \texttt{Strongest} with virtually identical throughput ($643.48$ vs.\ $644.45$~Mbps), yet \texttt{Reliability Greedy} reaches lower user outage ($0.0225$ vs.\ $0.0291$) and \texttt{Persistence} achieves lower closed-loop outage ($0.0197$ vs.\ \texttt{LSTM} $0.0291$), while \texttt{PPO} collapses to zero-handover Wi-Fi pinning ($200.00$~Mbps) under $120$ episodes.
+\end{enumerate}
+
+Overall, \textbf{QLIWI} provides a thoroughly tested, reproducible classical--quantum hybrid research framework with verified unit tests, full hyperparameter logging, and transparent trade-off characterization for next-generation indoor Li-Fi/Wi-Fi networks.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
